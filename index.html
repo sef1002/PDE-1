@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>PDE Lab: how do you know a solver is right? — Yousef Fayad</title>
+  <meta name="description" content="Heat and wave equation solvers tested against exact solutions: stability limits, measured orders of convergence, accuracy per unit of work, and numerical dispersion.">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+<div class="page">
+
+<header class="masthead">
+  <nav class="crumb" aria-label="Page">
+    <a href="https://sef1002.github.io/fs/">Fourier series</a>
+    <a href="https://sef1002.github.io/dft/">Digital filter designer</a>
+    <a href="https://sef1002.github.io/qubit/">Qubit lab</a>
+    <a href="https://sef1002.github.io/em/">Maxwell portfolio</a>
+    <a href="#notes">Read the notes</a>
+    <span class="here">Figures 1–4</span>
+  </nav>
+  <h1>PDE Lab</h1>
+  <p class="dek">A solver that runs is not a solver that is right. Here the heat and wave equations are solved on a grid and checked against exact answers, to see where each scheme breaks, how fast its error shrinks, and what accuracy costs.</p>
+  <p class="byline">Yousef Fayad · finite differences, stability, convergence and numerical dispersion</p>
+  <ul class="legend" aria-label="Colour key">
+    <li><i class="l-in"></i>FTCS (explicit)</li>
+    <li><i class="l-mask"></i>BTCS (implicit)</li>
+    <li><i class="l-out"></i>Crank–Nicolson, numerical solution</li>
+    <li><i class="l-cut"></i>error, instability</li>
+  </ul>
+</header>
+
+<div class="toolbar" role="group" aria-label="Heat equation controls">
+  <div class="tb-row">
+    <div class="grp"><span class="name">Scheme</span>
+      <fieldset class="seg" aria-label="Time-stepping scheme"><input type="radio" name="scheme" id="s-ftcs" value="ftcs" checked><label for="s-ftcs">FTCS</label><input type="radio" name="scheme" id="s-btcs" value="btcs"><label for="s-btcs">BTCS</label><input type="radio" name="scheme" id="s-cn" value="cn"><label for="s-cn">Crank–Nicolson</label></fieldset>
+    </div>
+    <div class="grp"><span class="name">Initial heat</span>
+      <fieldset class="seg" aria-label="Initial condition"><input type="radio" name="ic" id="ic-smooth" value="smooth" checked><label for="ic-smooth">Smooth</label><input type="radio" name="ic" id="ic-rough" value="rough"><label for="ic-rough">Smooth + fine ripple</label></fieldset>
+    </div>
+    <button class="btn primary" id="play" type="button" aria-pressed="true">Pause</button>
+  </div>
+  <div class="tb-row">
+    <label class="ctl"><span class="name">Grid points</span><input type="range" id="gn" min="8" max="64" step="1" value="32"><output id="gnOut" for="gn"></output></label>
+    <label class="ctl"><span class="name">Time step</span><input type="range" id="dtf" min="-1" max="2" step="0.05" value="-0.3"><output id="dtfOut" for="dtf"></output></label>
+    <label class="ctl"><span class="name">Play speed</span><input type="range" id="spd" min="0.2" max="3" step="0.1" value="1"><output id="spdOut" for="spd"></output></label>
+  </div>
+</div>
+
+<figure class="figure" id="fig1">
+  <div class="fig-grid">
+    <canvas id="fHeat" class="sq hm" role="img" aria-label="Temperature field computed by the chosen scheme"></canvas>
+    <canvas id="fErr" class="sq hm" role="img" aria-label="Error of the numerical solution against the exact solution"></canvas>
+  </div>
+  <div class="fig-wrap"><canvas id="fHist" class="wideshort" role="img" aria-label="Largest temperature and largest error against time, on a log scale"></canvas></div>
+  <figcaption><strong>Figure 1. Heat flowing in a square plate</strong> whose edges are held at zero. Left: the temperature the scheme computes (white is cold, <span class="c-out">blue</span> is hot). Right: the <span class="c-cut">error</span>, the scheme's answer minus the exact solution, in a colour range that rescales to fit (the range is printed above it). Bottom: the largest temperature (ink) and the largest error (red) against time, on a log scale. A stable scheme's error stays tiny; an unstable one grows without bound. <span class="tip">Space plays or pauses.</span></figcaption>
+</figure>
+
+<div class="readout">
+  <div class="stat"><div class="k">Mesh ratio r</div><div class="v" id="rR">–</div><div class="s">r = Δt / h²  (with α = 1)</div></div>
+  <div class="stat" id="rStabBox"><div class="k">Stability</div><div class="v" id="rStab">–</div><div class="s" id="rStabS">–</div></div>
+  <div class="stat" id="rGBox"><div class="k">Finest-ripple factor</div><div class="v" id="rG">–</div><div class="s">per step; above 1 it grows</div></div>
+  <div class="stat"><div class="k">Steps per run</div><div class="v" id="rSteps">–</div><div class="s" id="rStepsS">–</div></div>
+  <div class="stat out"><div class="k">Largest error now</div><div class="v" id="rErr">–</div><div class="s" id="rErrS">–</div></div>
+  <div class="stat"><div class="k">Work so far</div><div class="v" id="rWork">–</div><div class="s">Laplacian evaluations</div></div>
+</div>
+
+<figure class="figure" id="fig2">
+  <div class="fig-grid">
+    <canvas id="fConvH" class="r43" role="img" aria-label="Error against grid spacing on a log-log plot"></canvas>
+    <canvas id="fConvT" class="r43" role="img" aria-label="Error against time step on a log-log plot for the three schemes"></canvas>
+  </div>
+  <div class="fig-wrap"><canvas id="fWork" class="mid" role="img" aria-label="Error against work for the three schemes"></canvas></div>
+  <figcaption><strong>Figure 2. Convergence and cost.</strong> Top left: refining the grid, with a tiny time step, the error falls as h² (slope 2 on a log-log plot). Top right: refining the time step on a fixed grid, measured against the exact solution of the space-discretised problem so only the time error is left. FTCS and BTCS follow slope 1, Crank–Nicolson slope 2, and FTCS cannot go beyond the dashed stability limit. (At equal Δt, FTCS and BTCS have almost identical errors, so the ink dots sit on top of the amber ones.) Bottom: the same runs against the work they cost. Further to the lower left is better.</figcaption>
+</figure>
+
+<div class="waveopts">
+  <span class="cap">Wave equation controls (Figures 3 and 4)</span>
+  <div class="tb-row">
+    <label class="ctl"><span class="name">Grid points</span><input type="range" id="wn" min="32" max="160" step="1" value="96"><output id="wnOut" for="wn"></output></label>
+    <label class="ctl"><span class="name">Courant number C</span><input type="range" id="wc" min="0.2" max="0.8" step="0.01" value="0.5"><output id="wcOut" for="wc"></output></label>
+    <label class="ctl"><span class="name">Play speed</span><input type="range" id="wsp" min="0.2" max="3" step="0.1" value="1"><output id="wspOut" for="wsp"></output></label>
+    <button class="btn small" id="wreset" type="button">New pulse</button>
+  </div>
+</div>
+
+<figure class="figure" id="fig3">
+  <div class="fig-grid">
+    <canvas id="fWave" class="sq hm" role="img" aria-label="A wave pulse spreading across the square"></canvas>
+    <canvas id="fDisp" class="sq" role="img" aria-label="Numerical phase speed against points per wavelength for two directions"></canvas>
+  </div>
+  <figcaption><strong>Figure 3. A pulse on a grid.</strong> Left: a pulse spreads from the centre and reflects off the edges (<span class="c-out">blue</span> is positive, <span class="c-cut">red</span> negative). On a coarse grid it is not round and it trails ripples. Right: why. Short waves travel slower than the true speed, and by a different amount along the grid than across it. The two curves, <span class="c-out">along the grid</span> and <span class="c-mask">across it</span>, are the numerical dispersion relation; the dots are measured by running the scheme on single standing waves. Above C = 0.7071 the scheme blows up.</figcaption>
+</figure>
+
+<div class="readout">
+  <div class="stat"><div class="k">Courant number</div><div class="v" id="wC">–</div><div class="s">c Δt / h</div></div>
+  <div class="stat" id="wStabBox"><div class="k">Stability</div><div class="v" id="wStab">–</div><div class="s">limit C ≤ 1/√2 = 0.7071</div></div>
+  <div class="stat"><div class="k">Speed at 10 pts/wavelength</div><div class="v" id="wV0">–</div><div class="s">along the grid, v / c</div></div>
+  <div class="stat"><div class="k">Same, diagonal</div><div class="v" id="wV45">–</div><div class="s">across the grid, v / c</div></div>
+  <div class="stat"><div class="k">Largest |u|</div><div class="v" id="wMax">–</div><div class="s">starts at 1</div></div>
+  <div class="stat"><div class="k">Time</div><div class="v" id="wT">–</div><div class="s">c·t, plate side = 1</div></div>
+</div>
+
+<div class="article" id="notes">
+
+  <section>
+    <h2>How do you know a solver is right?</h2>
+    <p>A program that prints a smooth, plausible picture has not shown that it is correct. The standard test is to give it a problem whose exact answer is known and measure the difference. For the heat equation on a square plate with its edges held at zero, one such family of problems is easy to write down: a single sine pattern just fades away at a known rate.</p>
+    <div class="disp">\[u_{mn}(x,y,t)=e^{-\alpha\pi^2(m^2+n^2)\,t}\,\sin(m\pi x)\sin(n\pi y).\]</div>
+    <p>Add a few of these together and you have an initial temperature with a known answer at every later time. Checking the solver against it is called verification: are we solving the equations correctly? (Validation, whether the equations describe a real plate, is a different question and needs experiments.) Every figure here is measured against an exact answer.</p>
+    <aside class="note"><span class="tag">Reading Figure 1</span>The initial heat is one big hump plus a smaller one. The red panel shows the difference from the exact answer, and its scale is printed above it.<button class="try" type="button" data-set='{"gn":32,"dtf":-0.7,"spd":1}' data-seg='{"scheme":"cn","ic":"smooth"}' data-go="fig1">Crank–Nicolson, small step →</button></aside>
+  </section>
+
+  <section>
+    <h2>The heat equation and three ways to step it</h2>
+    <p>The heat equation says that temperature changes where the temperature profile is curved: \(u_t=\alpha(u_{xx}+u_{yy})\). On a grid with spacing \(h\), the curvature at a point is estimated from its four neighbours. Call that estimate \(L u\), where \((Lu)_{ij}=u_{i-1,j}+u_{i+1,j}+u_{i,j-1}+u_{i,j+1}-4u_{ij}\), so the curvature is \(Lu/h^2\). Time then moves forward in steps \(\Delta t\), and there is a choice of where to evaluate the curvature. With \(r=\alpha\Delta t/h^2\):</p>
+    <div class="disp">\[\begin{aligned}\text{FTCS:}\quad & u^{n+1}=u^{n}+r\,L u^{n}\\ \text{BTCS:}\quad & (I-rL)\,u^{n+1}=u^{n}\\ \text{Crank–Nicolson:}\quad & (I-\tfrac r2 L)\,u^{n+1}=(I+\tfrac r2 L)\,u^{n}\end{aligned}\]</div>
+    <p>FTCS (forward in time, centred in space) is explicit: the new values follow directly from the old ones. BTCS (backward in time) and Crank–Nicolson (an average of the two) are implicit: every step requires solving a large linear system, which this page does with the conjugate-gradient method. They cost more per step. The question is what they buy.</p>
+    <aside class="note"><span class="tag">Work</span>Cost is counted in Laplacian evaluations, the same on every computer. One FTCS step costs 1. An implicit step costs one per conjugate-gradient iteration, typically several.</aside>
+  </section>
+
+  <section>
+    <h2>Stability: when a scheme blows up</h2>
+    <p>To see whether errors grow, follow one sine pattern through one step. It stays a sine pattern and is only multiplied by a factor \(g\), and since the Laplacian turns that sine into \(\mu\) times itself, with \(\mu=-4(\sin^2\tfrac{m\pi h}{2}+\sin^2\tfrac{n\pi h}{2})\) between \(-8\) and \(0\), the factors are</p>
+    <div class="disp">\[g_{\text{FTCS}}=1+r\mu,\qquad g_{\text{BTCS}}=\frac{1}{1-r\mu},\qquad g_{\text{CN}}=\frac{1+\tfrac r2\mu}{1-\tfrac r2\mu}.\]</div>
+    <p>A pattern grows if \(|g|>1\). The finest ripple the grid can hold has \(\mu\approx-8\), so FTCS is stable only when \(|1-8r|\le 1\), that is</p>
+    <div class="disp">\[\Delta t\le\frac{h^{2}}{4\alpha}.\]</div>
+    <p>One step over the line and that ripple grows by a factor greater than 1 at every step, so it ends up swamping the real solution. Halving \(h\) cuts the allowed time step by four. BTCS and Crank–Nicolson have \(|g|\le1\) for every \(r\), so they are stable at any step. They are not equally good at large steps, though: for a very large \(r\), BTCS crushes the fine ripple (\(g\to0\)) while Crank–Nicolson merely flips its sign each step (\(g\to-1\)), so the ripple survives.</p>
+    <aside class="note"><span class="tag">Try it</span>The first two buttons set a step just under and just over the limit, with a fine ripple in the initial data. The last two compare BTCS and Crank–Nicolson at 100 times the limit.<button class="try" type="button" data-set='{"gn":24,"dtf":-0.05,"spd":1}' data-seg='{"scheme":"ftcs","ic":"rough"}' data-go="fig1">FTCS at 0.9 × limit →</button><button class="try" type="button" data-set='{"gn":24,"dtf":0.04,"spd":1}' data-seg='{"scheme":"ftcs","ic":"rough"}' data-go="fig1">FTCS at 1.1 × limit →</button><button class="try" type="button" data-set='{"gn":24,"dtf":2,"spd":1}' data-seg='{"scheme":"btcs","ic":"rough"}' data-go="fig1">BTCS at 100 × →</button><button class="try" type="button" data-set='{"gn":24,"dtf":2,"spd":1}' data-seg='{"scheme":"cn","ic":"rough"}' data-go="fig1">Crank–Nicolson at 100 × →</button></aside>
+  </section>
+
+  <section>
+    <h2>Accuracy: how fast does the error shrink?</h2>
+    <p>A stable scheme can still be wrong by a lot. If the error behaves like \(E\approx C\,(\Delta t)^p\), then on a log-log plot the points fall on a line with slope \(p\), the order of the scheme. Measuring that slope is the strongest single check on a solver, because a coding mistake almost always lowers the order.</p>
+    <p>There are two sources of error, and they must be separated: the grid (\(h\)) and the time step (\(\Delta t\)). For the sine patterns above, the space-discretised problem can also be solved exactly in time, by using \(\mu/h^2\) in place of the true curvature. Comparing a time-stepper to that solution leaves only the time error, and comparing the grid to the true solution at a tiny time step leaves only the grid error. Figure 2 does both. The measured orders are 1 for FTCS and BTCS and 2 for Crank–Nicolson in time, and 2 in space, as the theory says.</p>
+    <aside class="note"><span class="tag">Check</span>The slope of each line is fitted to the plotted points and printed on the figure. A different slope than the theory predicts would point to a bug.</aside>
+  </section>
+
+  <section>
+    <h2>Work and precision</h2>
+    <p>The last question is the practical one: for a given accuracy, which scheme is cheapest? The bottom panel of Figure 2 plots error against work. FTCS is cheap per step but its error only falls with \(\Delta t\), and it cannot take a step bigger than the limit, so reaching a small error needs a huge number of steps. BTCS has the same first-order error but pays more per step. Crank–Nicolson pays the same per step and its error falls as \(\Delta t^2\), so for small errors it wins by a wide margin (here roughly 60 times cheaper than FTCS).</p>
+    <p>In this setup (a 32 by 32 grid, to time 0.05) a maximum error of \(10^{-5}\) costs Crank–Nicolson about 320 Laplacian evaluations, FTCS about 18,000 and BTCS about 55,000, from log-log interpolation between the runs in Figure 2. The result is specific to this smooth problem and this solver: the conjugate-gradient method used here is basic, and a better solver would make the implicit steps cheaper. BTCS in particular is usually chosen for robustness on stiff problems, not for accuracy.</p>
+    <aside class="note"><span class="tag">Caveat</span>Work is counted in Laplacian evaluations, not seconds. Real timings depend on the machine and on how well the linear solver is tuned.</aside>
+  </section>
+
+  <section>
+    <h2>Waves, and the grid's own dispersion</h2>
+    <p>The wave equation \(u_{tt}=c^{2}(u_{xx}+u_{yy})\) is stepped here with the leapfrog scheme, which uses the last two time levels: \(u^{n+1}=2u^{n}-u^{n-1}+C^{2}Lu^{n}\), with the Courant number \(C=c\,\Delta t/h\). It is stable only if information cannot cross more than a grid cell per step in the worst direction, which in two dimensions means</p>
+    <div class="disp">\[C\le\frac{1}{\sqrt2}\approx0.7071.\]</div>
+    <p>Even when stable, the grid distorts waves. A plane wave with wavenumber \((k_x,k_y)\) on the grid does not travel at \(c\). Its frequency \(\omega\) satisfies</p>
+    <div class="disp">\[\sin^{2}\!\Bigl(\frac{\omega\Delta t}{2}\Bigr)=C^{2}\Bigl[\sin^{2}\!\Bigl(\frac{k_x h}{2}\Bigr)+\sin^{2}\!\Bigl(\frac{k_y h}{2}\Bigr)\Bigr].\]</div>
+    <p>For long waves this reduces to \(\omega=c\,|k|\), but for short waves the speed comes out lower, and it depends on direction, since \(k_x\) and \(k_y\) enter separately. A pulse contains many wavelengths, so the short ones lag behind and form the ripples, and the different directions make it square rather than round. At \(C=1/\sqrt2\) the diagonal is exact, which is a known special case, and that is checked below.</p>
+    <aside class="note"><span class="tag">Try it</span>Compare a coarse grid with a fine one, and a Courant number of 0.3 with 0.7. Then push past the limit.<button class="try" type="button" data-wset='{"wn":48,"wc":0.5}' data-go="fig3">Coarse grid →</button><button class="try" type="button" data-wset='{"wn":150,"wc":0.5}' data-go="fig3">Fine grid →</button><button class="try" type="button" data-wset='{"wn":96,"wc":0.7}' data-go="fig3">C = 0.7 →</button><button class="try" type="button" data-wset='{"wn":96,"wc":0.76}' data-go="fig3">C = 0.76, unstable →</button></aside>
+  </section>
+
+  <section>
+    <h2>What is checked, and what is not</h2>
+    <p>The tests in <code>test/pde.test.js</code> check:</p>
+    <ul>
+      <li>the sine patterns are exact eigenvectors of the five-point Laplacian,</li>
+      <li>the measured order is 1, 1 and 2 in time and 2 in space, within 0.1,</li>
+      <li>FTCS is stable at 0.99 of its limit and blows up at 1.1 times it, and the measured growth of the finest ripple equals the amplification factor \(1+r\mu\),</li>
+      <li>BTCS and Crank–Nicolson stay bounded at 100 times the limit, and each conjugate-gradient solve satisfies its linear system,</li>
+      <li>the leapfrog code reproduces the dispersion relation above to better than \(10^{-9}\), is exact on the diagonal at \(C=1/\sqrt2\), and is stable below that limit and unstable above it.</li>
+    </ul>
+    <p>The limits matter too. Everything here is a square with zero values on the edge, constant coefficients, a uniform grid and smooth data. Real problems have irregular shapes, varying materials, nonlinearity and sharp features, and for those the exact answers used here do not exist. The wave dispersion dots are measured from the code and agree with the formula to at least six decimals, which shows that the code does what the formula says. It does not show that the formula is the best scheme.</p>
+  </section>
+
+</div>
+
+<footer>
+  <p>© <span id="yr">2025</span> Yousef Fayad · <a href="https://github.com/sef1002">GitHub</a></p>
+</footer>
+
+</div>
+<noscript>This page draws its figures with JavaScript. Enable it to use the PDE lab.</noscript>
+<script src="pde.js"></script>
+<script src="script.js"></script>
+</body>
+</html>
